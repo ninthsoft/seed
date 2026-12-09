@@ -2,6 +2,7 @@ package seed
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -43,15 +44,22 @@ type request struct {
 	urlQuery url.Values
 	bytes    []byte
 
-	read bool
+	read    bool
+	readErr error
 	*http.Request
 }
 
 func (r *request) HTTPRequest() *http.Request {
+	if r == nil {
+		return nil
+	}
 	return r.Request
 }
 
 func (r *request) Query(name string) (value string, has bool) {
+	if r == nil || r.Request == nil || r.URL == nil {
+		return "", false
+	}
 	if r.urlQuery == nil {
 		r.urlQuery = r.URL.Query()
 	}
@@ -74,6 +82,9 @@ func (r *request) QueryDefault(name string, defaultValue ...string) (value strin
 }
 
 func (r *request) PostForm(name string) (value string, has bool) {
+	if r == nil || r.Request == nil {
+		return "", false
+	}
 	_ = r.Request.ParseForm()
 	var vs = r.Request.PostForm[name]
 	if len(vs) == 0 {
@@ -94,6 +105,9 @@ func (r *request) PostFormDefault(name string, defaultValue ...string) string {
 }
 
 func (r *request) Header(name string) (value string, has bool) {
+	if r == nil || r.Request == nil {
+		return "", false
+	}
 	var vs = r.Request.Header.Values(name)
 	if len(vs) == 0 {
 		return "", false
@@ -113,6 +127,9 @@ func (r *request) HeaderDefault(name string, defaultValue ...string) (value stri
 }
 
 func (r *request) Cookie(name string) (value *http.Cookie, has bool) {
+	if r == nil || r.Request == nil {
+		return nil, false
+	}
 	var cookie, err = r.Request.Cookie(name)
 	if err != nil {
 		return nil, false
@@ -121,18 +138,28 @@ func (r *request) Cookie(name string) (value *http.Cookie, has bool) {
 }
 
 func (r *request) RemoteAddr() string {
+	if r == nil || r.Request == nil {
+		return ""
+	}
 	return r.Request.RemoteAddr
 }
 
 func (r *request) JsonUnmarshal(dst interface{}) error {
-	var err error
+	if r == nil || r.Request == nil {
+		return errors.New("seed: request is nil")
+	}
 	if !r.read {
-		if r.bytes, err = io.ReadAll(r.Body); err == nil {
-			r.read = true
+		r.read = true
+		if r.Body == nil {
+			r.readErr = errors.New("seed: request body is nil")
+		} else {
+			r.bytes, r.readErr = io.ReadAll(r.Body)
 		}
 	}
-	err = json.Unmarshal(r.bytes, dst)
-	return err
+	if r.readErr != nil {
+		return r.readErr
+	}
+	return json.Unmarshal(r.bytes, dst)
 }
 
 // NewRequest 返回Request实例

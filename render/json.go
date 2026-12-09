@@ -38,3 +38,30 @@ func (r defaultJsonRender) Format(ctx context.Context, data interface{}, err err
 var JSON = func(ctx context.Context, data interface{}, err error) (r seed.Response) {
 	return seed.JsonResponse(DefaultJsonRender.Format(ctx, data, err))
 }
+
+// JSONRenderer adapts a JSON renderer to typed endpoints without requiring
+// endpoint data to be erased to interface{} by application code.
+type JSONRenderer struct {
+	Formatter JsonRender
+}
+
+// Render formats typed data as a JSON response.
+func (r JSONRenderer) Render[T any](ctx context.Context, data T, err error) seed.Response {
+	formatter := r.Formatter
+	if formatter == nil {
+		formatter = DefaultJsonRender
+	}
+	if formatter == nil {
+		formatter = defaultJsonRender{}
+	}
+	status, payload := formatter.Format(ctx, data, err)
+	return seed.JsonResponse(status, payload)
+}
+
+// Handler adapts a typed endpoint to the existing HandlerFunc API using this
+// renderer.
+func (r JSONRenderer) Handler[T any](endpoint seed.Endpoint[T]) seed.HandlerFunc {
+	return endpoint.Handler(func(ctx context.Context, data T, err error) seed.Response {
+		return r.Render(ctx, data, err)
+	})
+}

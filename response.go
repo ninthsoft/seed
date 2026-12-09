@@ -24,15 +24,7 @@ type jsonResponse struct {
 }
 
 func (j *jsonResponse) WriteTo(w http.ResponseWriter) error {
-	var bs, err = json.Marshal(j.data)
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return err
-	}
-
-	writeHeaderIfNot(w.Header(), "application/json; charset=utf-8", strconv.Itoa(len(bs)))
-	_, err = w.Write(bs)
-	return err
+	return writeJSONTo(w, j.statusCode, j.data)
 }
 
 var _ Response = &jsonResponse{}
@@ -42,12 +34,31 @@ func JsonResponse(statusCode int, data interface{}) Response {
 	return &jsonResponse{statusCode: statusCode, data: data}
 }
 
+func writeJSONTo(w http.ResponseWriter, statusCode int, data interface{}) error {
+	bs, err := json.Marshal(data)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return err
+	}
+	writeHeaderIfNot(w.Header(), "application/json; charset=utf-8", strconv.Itoa(len(bs)))
+	if statusCode == 0 {
+		statusCode = http.StatusOK
+	}
+	w.WriteHeader(statusCode)
+	_, err = w.Write(bs)
+	return err
+}
+
 type nopResponse struct {
 	statusCode int
 }
 
 func (n *nopResponse) WriteTo(w http.ResponseWriter) error {
-	w.WriteHeader(n.statusCode)
+	statusCode := n.statusCode
+	if statusCode == 0 {
+		statusCode = http.StatusOK
+	}
+	w.WriteHeader(statusCode)
 	return nil
 }
 
@@ -65,7 +76,12 @@ type htmlResponse struct {
 
 func (h *htmlResponse) WriteTo(w http.ResponseWriter) error {
 	var bs = []byte(h.html)
-	writeHeaderIfNot(w.Header(), "text/plain; charset=utf-8", strconv.Itoa(len(bs)))
+	writeHeaderIfNot(w.Header(), "text/html; charset=utf-8", strconv.Itoa(len(bs)))
+	statusCode := h.statusCode
+	if statusCode == 0 {
+		statusCode = http.StatusOK
+	}
+	w.WriteHeader(statusCode)
 
 	var _, err = w.Write(bs)
 	return err

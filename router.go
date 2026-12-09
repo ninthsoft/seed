@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	HRouter "github.com/julienschmidt/httprouter"
+	HRouter "github.com/ninthsoft/router"
 )
 
 var MethodSep = ","
@@ -116,17 +116,20 @@ func (r *router) Use(ms ...MiddlewareFunc) Router {
 }
 
 func (r *router) Trans2Handle(h http.Handler, ms ...MiddlewareFunc) HRouter.Handle {
-	ms = append(r.middlewareFuncs, ms...)
-	var f = func(w http.ResponseWriter, r *http.Request, pr HRouter.Params) {
-		var mw MiddlewareFunc = func(ctx context.Context, ww http.ResponseWriter, rr *http.Request, next MiddleWareQueue) bool {
-			h.ServeHTTP(ww, rr)
-			return false
-		}
+	// Build a private, immutable chain per route. Appending to the router's
+	// middleware slice here can reuse its backing array, and appending the
+	// terminal handler per request can race across concurrent requests.
+	mws := make(MiddlewareFuncs, 0, len(r.middlewareFuncs)+len(ms)+1)
+	mws = append(mws, r.middlewareFuncs...)
+	mws = append(mws, ms...)
+	mws = append(mws, func(_ context.Context, w http.ResponseWriter, req *http.Request, _ MiddleWareQueue) bool {
+		h.ServeHTTP(w, req)
+		return false
+	})
 
-		var mws MiddlewareFuncs = append(ms, mw)
-		mws.Next(r.Context(), w, r)
+	return func(w http.ResponseWriter, req *http.Request, _ HRouter.Params) {
+		mws.Next(req.Context(), w, req)
 	}
-	return f
 }
 
 func (r *router) notFound(h http.Handler) {

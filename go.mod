@@ -1,11 +1,11 @@
 module github.com/ninthsoft/seed
 
-go 1.23.4
+go 1.27.3
 
 require (
 	github.com/gookit/validate v1.5.4
 	github.com/gorilla/schema v1.4.1
-	github.com/julienschmidt/httprouter v1.3.0
+	github.com/ninthsoft/router v1.0.0
 )
 
 require (

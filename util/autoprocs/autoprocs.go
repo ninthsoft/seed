@@ -11,13 +11,14 @@ const _EnvNameGoMaxProcs = "GOMAXPROCS"
 
 // AutoSet 自动设置 GOMAXPROCS 的值
 func AutoSet(logWriter io.Writer) {
-	var logger = log.New(os.Stdout, "", log.LstdFlags|log.Lshortfile)
-
-	var last = runtime.GOMAXPROCS(-1)
-	defer func() {
-		var current = runtime.GOMAXPROCS(-1)
-		logger.Printf("[INFO] automaxprocs current GOMAXPROCS=%v, last GOMAXPROCS=%v\n", current, last)
-	}()
+	if logWriter == nil {
+		logWriter = os.Stderr
+	}
+	logger := log.New(logWriter, "", log.LstdFlags|log.Lshortfile)
+	last := runtime.GOMAXPROCS(-1)
+	Set(runtime.NumCPU())
+	current := runtime.GOMAXPROCS(-1)
+	logger.Printf("[INFO] automaxprocs current GOMAXPROCS=%v, last GOMAXPROCS=%v", current, last)
 }
 
 // Set 设置 GOMAXPROCS 值
